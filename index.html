@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Integer Adventure</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Press+Start+2P&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Press Start 2P', cursive;
+            background-color: #001f3f; /* Deep blue */
+            color: #ffffff;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .game-container {
+            border: 4px solid #0074D9;
+            border-radius: 15px;
+            background: linear-gradient(to bottom, #001f3f, #003366);
+            box-shadow: 0 0 30px rgba(0, 116, 217, 0.7);
+            position: relative;
+            width: 95vw;
+            max-width: 800px;
+            height: 90vh;
+            max-height: 600px;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 10px;
+        }
+        #ui-container {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            padding: 20px;
+            box-sizing: border-box;
+            background-color: rgba(0, 0, 0, 0.4);
+            border-top: 4px solid #0074D9;
+            border-radius: 0 0 10px 10px;
+        }
+        #answer-input {
+            width: 100%;
+            padding: 15px;
+            font-size: 1.5rem;
+            text-align: center;
+            background-color: #001f3f;
+            border: 2px solid #7FDBFF;
+            color: #ffffff;
+            border-radius: 10px;
+            outline: none;
+        }
+        #answer-input:focus {
+            box-shadow: 0 0 15px #7FDBFF;
+        }
+        #score-display, #lives-display {
+            position: absolute;
+            top: 20px;
+            padding: 10px 20px;
+            background-color: rgba(0, 0, 0, 0.5);
+            border: 2px solid #7FDBFF;
+            border-radius: 10px;
+            font-size: 1.2rem;
+        }
+        #score-display {
+            left: 20px;
+        }
+        #lives-display {
+            right: 20px;
+        }
+        .start-screen, .game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 10, 30, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 20px;
+            box-sizing: border-box;
+            border-radius: 10px;
+            z-index: 10;
+        }
+        .start-screen h1, .game-over-screen h1 {
+            font-family: 'Bungee', cursive;
+            font-size: 3rem;
+            color: #7FDBFF;
+            text-shadow: 3px 3px 0 #001f3f;
+            margin-bottom: 20px;
+        }
+        .start-screen p, .game-over-screen p {
+            font-size: 1rem;
+            line-height: 1.6;
+            max-width: 600px;
+            margin-bottom: 30px;
+        }
+        .start-button, .restart-button {
+            padding: 15px 30px;
+            font-size: 1.5rem;
+            color: #ffffff;
+            background-color: #FF4136;
+            border: 3px solid #ffffff;
+            border-radius: 10px;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #85144b;
+            transition: all 0.1s ease-in-out;
+        }
+        .start-button:hover, .restart-button:hover {
+            background-color: #ff635b;
+        }
+        .start-button:active, .restart-button:active {
+            transform: translateY(5px);
+            box-shadow: none;
+        }
+        .zap-effect {
+            position: absolute;
+            width: 10px;
+            height: 100px;
+            background: linear-gradient(to top, rgba(255,255,255,0), #F0F, #FFF);
+            transform-origin: bottom;
+            animation: zapAnimation 0.2s forwards;
+            z-index: 5;
+        }
+        @keyframes zapAnimation {
+            from { transform: scaleY(0); }
+            to { transform: scaleY(1); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container" class="game-container">
+        <canvas id="game-canvas"></canvas>
+        
+        <div id="start-screen" class="start-screen">
+            <h1>Integer Adventure</h1>
+            <p>Glowing jellyfish with math problems are rising from the abyss! Type the correct answer (including negatives) and press Enter to zap them before they reach your submarine!</p>
+            <button id="start-button" class="start-button">Start Dive</button>
+        </div>
+
+        <div id="game-over-screen" class="game-over-screen" style="display: none;">
+            <h1>Game Over</h1>
+            <p id="final-score">Your final score is: 0</p>
+            <button id="restart-button" class="restart-button">Dive Again</button>
+        </div>
+
+        <div id="score-display">Score: 0</div>
+        <div id="lives-display">Lives: 3</div>
+        <div id="ui-container">
+            <form id="answer-form">
+                <input type="text" id="answer-input" placeholder="Type answer and press Enter" autocomplete="off" disabled>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const gameContainer = document.getElementById('game-container');
+        const answerForm = document.getElementById('answer-form');
+        const answerInput = document.getElementById('answer-input');
+        const scoreDisplay = document.getElementById('score-display');
+        const livesDisplay = document.getElementById('lives-display');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const startButton = document.getElementById('start-button');
+        const restartButton = document.getElementById('restart-button');
+        const finalScoreDisplay = document.getElementById('final-score');
+
+        // Game State
+        let score = 0;
+        let lives = 3;
+        let creatures = [];
+        let gameLoopId;
+        let creatureSpawnTimer = 2500;
+        let isGameRunning = false;
+
+        function resizeCanvas() {
+            canvas.width = gameContainer.clientWidth;
+            canvas.height = gameContainer.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        const submarineY = canvas.height * 0.15;
+
+        class SeaCreature {
+            constructor(x, y, speed, problem, answer) {
+                this.x = x;
+                this.y = y;
+                this.speed = speed;
+                this.problem = problem;
+                this.answer = answer;
+                this.radius = 35;
+                this.color = `hsl(${Math.random() * 60 + 180}, 100%, 70%)`;
+                this.angle = 0;
+            }
+
+            draw() {
+                // Jellyfish body
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, Math.PI, 0);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                
+                // Tentacles
+                for(let i = 0; i < 5; i++) {
+                    ctx.beginPath();
+                    ctx.moveTo(this.x - this.radius + (i * this.radius/2) + 5, this.y);
+                    const tentacleLength = this.radius * 1.5 + Math.sin(this.angle + i) * 10;
+                    ctx.lineTo(this.x - this.radius + (i * this.radius/2) + 5, this.y + tentacleLength);
+                    ctx.strokeStyle = this.color;
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                }
+
+                // Problem Text
+                ctx.fillStyle = 'black';
+                ctx.font = '18px "Press Start 2P"';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(this.problem, this.x, this.y - 10);
+            }
+
+            update() {
+                this.y -= this.speed;
+                this.angle += 0.05;
+                this.draw();
+            }
+        }
+
+        function generateProblem() {
+            const num1 = Math.floor(Math.random() * 21) - 10; // -10 to 10
+            const num2 = Math.floor(Math.random() * 21) - 10; // -10 to 10
+            const isAddition = Math.random() > 0.5;
+
+            if (isAddition) {
+                return {
+                    problem: `${num1} + ${num2}`,
+                    answer: num1 + num2
+                };
+            } else {
+                // Subtraction, formatted to be clear
+                const problemString = num2 < 0 ? `${num1} - (${num2})` : `${num1} - ${num2}`;
+                return {
+                    problem: problemString,
+                    answer: num1 - num2
+                };
+            }
+        }
+
+        function spawnCreature() {
+            if (!isGameRunning) return;
+
+            const { problem, answer } = generateProblem();
+            const x = Math.random() * (canvas.width - 70) + 35;
+            const y = canvas.height + 50;
+            const speed = 0.5 + Math.random() * 0.8 + (score * 0.01);
+            creatures.push(new SeaCreature(x, y, speed, problem, answer));
+
+            creatureSpawnTimer = Math.max(700, 2500 - score * 15);
+            setTimeout(spawnCreature, creatureSpawnTimer);
+        }
+
+        function drawSubmarine() {
+            ctx.fillStyle = '#FFD700'; // Gold
+            ctx.beginPath();
+            ctx.ellipse(canvas.width / 2, submarineY, 80, 40, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // Cockpit
+            ctx.fillStyle = '#7FDBFF';
+            ctx.beginPath();
+            ctx.arc(canvas.width / 2, submarineY - 10, 25, Math.PI, 0);
+            ctx.fill();
+        }
+
+        function createZap(x, y) {
+            const zap = document.createElement('div');
+            zap.className = 'zap-effect';
+            zap.style.left = `${x}px`;
+            zap.style.top = `${y}px`;
+            zap.style.height = `${canvas.height - y}px`;
+            gameContainer.appendChild(zap);
+            setTimeout(() => {
+                gameContainer.removeChild(zap);
+            }, 200);
+        }
+
+        function updateUI() {
+            scoreDisplay.textContent = `Score: ${score}`;
+            livesDisplay.textContent = `Lives: ${lives}`;
+        }
+
+        function handleAnswer(e) {
+            e.preventDefault();
+            if (!isGameRunning) return;
+
+            const userAnswer = parseInt(answerInput.value);
+            if (isNaN(userAnswer)) return;
+
+            let correct = false;
+            for (let i = creatures.length - 1; i >= 0; i--) {
+                if (creatures[i].answer === userAnswer) {
+                    createZap(creatures[i].x, submarineY + 40);
+                    creatures.splice(i, 1);
+                    score += 10;
+                    correct = true;
+                }
+            }
+            
+            answerInput.value = '';
+            updateUI();
+        }
+
+        function gameOver() {
+            isGameRunning = false;
+            cancelAnimationFrame(gameLoopId);
+            finalScoreDisplay.textContent = `Your final score is: ${score}`;
+            gameOverScreen.style.display = 'flex';
+            answerInput.disabled = true;
+        }
+
+        function gameLoop() {
+            if (!isGameRunning) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawSubmarine();
+
+            for (let i = creatures.length - 1; i >= 0; i--) {
+                const creature = creatures[i];
+                creature.update();
+
+                if (creature.y - creature.radius < submarineY) {
+                    creatures.splice(i, 1);
+                    lives--;
+                    updateUI();
+                    if (lives <= 0) {
+                        gameOver();
+                        return;
+                    }
+                }
+            }
+
+            gameLoopId = requestAnimationFrame(gameLoop);
+        }
+
+        function startGame() {
+            score = 0;
+            lives = 3;
+            creatures = [];
+            creatureSpawnTimer = 2500;
+            isGameRunning = true;
+
+            updateUI();
+            startScreen.style.display = 'none';
+            gameOverScreen.style.display = 'none';
+            answerInput.disabled = false;
+            answerInput.focus();
+
+            gameLoop();
+            setTimeout(spawnCreature, 1000);
+        }
+
+        answerForm.addEventListener('submit', handleAnswer);
+        startButton.addEventListener('click', startGame);
+        restartButton.addEventListener('click', startGame);
+
+    </script>
+</body>
+</html>
